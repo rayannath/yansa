@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bridge Our Distance | Jakarta - Batam</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --apple-blue: #007AFF;
+            --apple-green: #34C759;
+            --soft-bg: #F5F5F7;
+        }
+        
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--soft-bg);
+            color: #1D1D1F;
+            overflow: hidden; /* Lock scroll during login */
+        }
+
+        /* LOGIN PAGE STYLE */
+        #loginPage {
+            position: fixed; inset: 0; z-index: 1000;
+            background: #fff; display: flex; align-items: center; justify-content: center;
+            transition: all 1s ease-in-out;
+        }
+
+        /* LOADING SCREEN STYLE */
+        #loadingScreen {
+            position: fixed; inset: 0; z-index: 2000;
+            background: #fff; display: none; flex-direction: column; 
+            align-items: center; justify-content: center;
+            transition: opacity 1s ease-out;
+        }
+
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--apple-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .login-input {
+            background: #F2F2F7; border: 2px solid transparent;
+            padding: 12px 20px; border-radius: 12px; width: 100%;
+            transition: all 0.3s; outline: none; text-align: center; font-weight: 600;
+        }
+        .login-input:focus { border-color: var(--apple-blue); background: #fff; }
+
+        /* MUSIC PANEL STYLE */
+        #musicPanel {
+            position: fixed; bottom: 85px; right: 20px;
+            width: 280px; transform: translateY(20px); opacity: 0; visibility: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 150;
+        }
+        #musicPanel.active { transform: translateY(0); opacity: 1; visibility: visible; }
+
+        .ctrl-btn { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 50%; transition: background 0.2s; }
+        .ctrl-btn:hover { background: rgba(0,0,0,0.05); }
+
+        /* OTHER STYLES */
+        #map { height: 400px; border-radius: 28px; z-index: 1; border: 1px solid rgba(0,0,0,0.05); }
+        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.3); }
+        
+        .polaroid { background: white; padding: 10px 10px 30px 10px; border: 1px solid rgba(0,0,0,0.05); transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); cursor: pointer; border-radius: 4px; }
+        .polaroid img { border-radius: 2px; }
+        .polaroid:hover { transform: scale(1.02); }
+
+        .paper { background: #fff; background-image: linear-gradient(#f1f1f1 1px, transparent 1px); background-size: 100% 2rem; max-width: 500px; width: 100%; padding: 4rem 2.5rem 3rem 3rem; border-radius: 12px; position: relative; line-height: 2rem; box-shadow: 0 20px 0 -10px #e5e5e5; border: 1px solid rgba(0,0,0,0.05); }
+        .paper::before { content: ''; position: absolute; left: 2.2rem; top: 0; bottom: 0; width: 1px; background: rgba(255, 59, 48, 0.2); }
+        
+        .rotating { animation: rotate 10s linear infinite; }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        .heart { position: fixed; bottom: -10vh; font-size: 24px; pointer-events: none; z-index: 999; animation: moveUp 4s ease-out forwards; }
+        @keyframes moveUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-110vh) scale(1.5); opacity: 0; } }
+        
+        .text-gradient { background: linear-gradient(135deg, var(--apple-blue), var(--apple-green)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(15px); z-index: 200; align-items: center; justify-content: center; padding: 20px; }
+        
+        /* WEATHER SPECIFIC STYLE */
+        .weather-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+        .is-matching { animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+
+        /* REASONS STYLE */
+        #reasonText { min-height: 3rem; transition: all 0.5s ease; }
+        .reason-fade { animation: fadeInScale 0.5s ease-out; }
+        @keyframes fadeInScale { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+    <div id="loadingScreen">
+        <div class="spinner mb-4"></div>
+        <p class="text-sm font-bold text-gray-500 tracking-widest uppercase">Preparing our memories...</p>
+    </div>
+
+    <div id="loginPage">
+        <div class="max-w-sm w-full px-8 text-center">
+            <div class="text-5xl mb-6">🔐</div>
+            <h2 class="text-2xl font-bold mb-2">Our Secret Place</h2>
+            <p id="hintText" class="text-xs text-gray-400 mb-8 italic">Hint: Gabungan nama kita & tanggal jadian (TglBlnThn)</p>
+            
+            <div class="space-y-4">
+                <input type="text" id="userInput" class="login-input" placeholder="Username (Nama kita?)">
+                <input type="password" id="passInput" class="login-input" placeholder="Password (Tanggal Jadian)">
+                <p id="errorMsg" class="text-xs text-red-500 font-medium h-4"></p>
+                <button onclick="checkLogin()" class="w-full bg-black text-white py-4 rounded-xl font-bold shadow-xl hover:scale-105 transition-transform">Unlock Heart</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="mainAudio" onended="nextSong()"></audio>
+
+    <div onclick="toggleMusicPanel(event)" class="fixed bottom-6 right-6 z-[160] bg-white/70 backdrop-blur-md w-14 h-14 rounded-full flex items-center justify-center border border-black/5 shadow-xl cursor-pointer">
+        <div id="musicDisk" class="text-2xl">💿</div>
+    </div>
+
+    <div id="musicPanel" class="glass-card p-5 shadow-2xl">
+        <div class="flex items-center justify-between mb-4">
+            <span id="playPauseStatus" class="text-[9px] bg-blue-500 text-white px-2 py-0.5 rounded-full font-bold uppercase">Playing</span>
+            <button onclick="toggleMusicPanel(event)" class="text-gray-400 text-sm">Close</button>
+        </div>
+        
+        <div class="flex flex-col items-center mb-6">
+            <h3 id="currentTitle" class="font-bold text-sm text-center truncate w-full px-2">Not Playing</h3>
+            <p id="currentArtist" class="text-[10px] text-gray-400 mb-4">Select a song</p>
+            
+            <div class="flex items-center gap-4">
+                <button onclick="prevSong()" class="ctrl-btn text-lg">⏮</button>
+                <button onclick="togglePlayPause()" id="playBtn" class="ctrl-btn bg-blue-500 text-white w-10 h-10 shadow-lg">⏸</button>
+                <button onclick="nextSong()" class="ctrl-btn text-lg">⏭</button>
+            </div>
+        </div>
+
+        <div id="playlistContainer" class="space-y-1 max-h-32 overflow-y-auto border-t border-black/5 pt-2"></div>
+    </div>
+
+    <main id="mainContent" class="opacity-0 transition-opacity duration-1000 max-w-4xl mx-auto p-4 space-y-8 pb-20">
+        <header class="pt-16 pb-8 text-center">
+            <h1 class="text-4xl md:text-5xl font-bold tracking-tight mb-2">Bridge Our Distance</h1>
+            <p class="text-gray-400 font-medium tracking-wide text-sm uppercase">Jakarta <span class="text-blue-500 mx-1">●</span> Batam</p>
+        </header>
+
+        <section class="glass-card p-8 border-none">
+            <h3 id="greeting" class="text-2xl font-bold mb-4">...</h3>
+            <p class="text-gray-500 leading-relaxed text-lg italic">
+                "Distance means nothing when someone means everything."
+            </p>
+            <div id="memory-flash" class="mt-6 text-sm font-semibold text-blue-500 uppercase tracking-widest"></div>
+        </section>
+
+        <section class="glass-card p-8 text-center border-none overflow-hidden bg-gradient-to-br from-white to-blue-50/50">
+            <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 italic">Feeling down? Click the heart!</h3>
+            <div id="reasonContainer" class="min-h-[100px] flex flex-col items-center justify-center">
+                <p id="reasonText" class="text-lg font-medium text-gray-700 leading-snug px-4">"Klik tombol di bawah buat tau kenapa aku sayang banget sama kamu..."</p>
+                <button onclick="showNewReason()" class="mt-6 w-14 h-14 bg-white shadow-lg rounded-full flex items-center justify-center hover:scale-110 active:scale-95 transition-all border border-pink-100">
+                    <span class="text-2xl">💝</span>
+                </button>
+            </div>
+        </section>
+
+        <section class="glass-card p-4">
+            <div id="map"></div>
+            <div class="py-8 text-center">
+                <p class="text-[11px] text-gray-400 font-bold uppercase tracking-widest mb-1">Current Gap</p>
+                <span id="distanceText" class="text-4xl font-bold text-gradient">Calculating...</span>
+            </div>
+        </section>
+
+        <section class="grid md:grid-cols-2 gap-4">
+            <div class="glass-card p-6 flex flex-col items-center">
+                <p class="text-[10px] font-bold text-gray-400 uppercase mb-4 tracking-widest">Jakarta Vibe</p>
+                <div id="jktWeather" class="text-center">
+                    <span class="text-4xl mb-2 block">⌛</span>
+                    <p class="text-2xl font-bold">--°C</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase">Loading sky...</p>
+                </div>
+                <div id="jktForecast" class="mt-4 pt-4 border-t border-black/5 w-full text-[10px] text-gray-400 text-center"></div>
+            </div>
+            <div class="glass-card p-6 flex flex-col items-center">
+                <p class="text-[10px] font-bold text-gray-400 uppercase mb-4 tracking-widest">Batam Vibe</p>
+                <div id="btmWeather" class="text-center">
+                    <span class="text-4xl mb-2 block">⌛</span>
+                    <p class="text-2xl font-bold">--°C</p>
+                    <p class="text-xs text-gray-500 mt-1 uppercase">Loading sky...</p>
+                </div>
+                <div id="btmForecast" class="mt-4 pt-4 border-t border-black/5 w-full text-[10px] text-gray-400 text-center"></div>
+            </div>
+            <div id="weatherMatchMsg" class="md:col-span-2 text-center text-[11px] font-medium text-blue-500 py-2 italic">
+                Scanning our skies...
+            </div>
+        </section>
+
+        <section class="space-y-6">
+            <div class="px-2 flex justify-between items-end">
+                <h2 class="text-2xl font-bold">Memories</h2>
+                <span class="text-blue-500 text-sm font-medium">Jakarta — Batam</span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 px-2">
+                <div class="polaroid" onclick="zoomImg(this, 'Kencan Pertama Kita ✨')">
+                    <img src="./photos/1.jpeg" class="w-full h-48 object-cover mb-2" alt="Memory">
+                    <p class="text-[10px] text-center font-bold text-gray-400 uppercase tracking-tighter">Oct 2022</p>
+                </div>
+                <div class="polaroid" onclick="zoomImg(this, 'Kita Main di Mall 👩‍❤️‍👨')">
+                    <img src="./photos/2.jpeg" class="w-full h-48 object-cover mb-2" alt="Memory">
+                    <p class="text-[10px] text-center font-bold text-gray-400 uppercase tracking-tighter">Hangout</p>
+                </div>
+                <div class="polaroid" onclick="zoomImg(this, 'My Perfect Angel ❤️')">
+                    <img src="./photos/3.jpeg" class="w-full h-48 object-cover mb-2" alt="Memory">
+                    <p class="text-[10px] text-center font-bold text-gray-400 uppercase tracking-tighter">She is an Angel</p>
+                </div>
+                <div class="polaroid" onclick="zoomImg(this, 'Kita Main Game Bareng 🎮')">
+                    <img src="./photos/4.jpeg" class="w-full h-48 object-cover mb-2" alt="Memory">
+                    <p class="text-[10px] text-center font-bold text-gray-400 uppercase tracking-tighter">Roblox</p>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid md:grid-cols-2 gap-6">
+            <section class="glass-card p-8 text-center flex flex-col justify-center">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Time Spent Together</h3>
+                <div id="countdown" class="space-y-1"></div>
+                <p class="text-[10px] text-blue-500 mt-4 font-bold uppercase">Since October 23, 2022</p>
+            </section>
+            <section class="glass-card p-8 flex flex-col items-center justify-center text-center">
+                <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-6">Need a Hug?</h3>
+                <button onclick="sendHug()" class="bg-blue-500 text-white w-full py-4 rounded-2xl font-bold shadow-lg">Send Virtual Hug</button>
+                <p id="hugCount" class="mt-4 text-xs text-gray-400 font-medium">0 hugs sent today</p>
+            </section>
+        </div>
+
+        <section class="pt-8 pb-16">
+            <button onclick="openLetter()" class="w-full glass-card p-10 flex flex-col items-center group">
+                <div class="text-4xl mb-4 group-hover:scale-110 transition-transform">✉️</div>
+                <h3 class="text-xl font-bold mb-1">A Letter for You</h3>
+                <p class="text-sm text-gray-400">Click to reveal a special message</p>
+            </button>
+        </section>
+    </main>
+
+    <div id="imgModal" class="modal" onclick="closeZoom()">
+        <div class="bg-white p-4 rounded-lg max-w-[90%]" onclick="event.stopPropagation()">
+            <img id="zoomedImg" src="" class="w-full h-auto rounded shadow-sm mb-4">
+            <p id="imgCaption" class="text-center font-bold text-gray-800"></p>
+        </div>
+    </div>
+
+    <div id="letterModal" class="modal" onclick="closeLetter()">
+        <div class="paper" onclick="event.stopPropagation()">
+            <button class="absolute top-4 right-6 text-gray-400 hover:text-red-500 text-xl font-bold" onclick="closeLetter()">✕</button>
+            <h2 class="text-xl font-bold mb-4 text-gray-800">To My Favorite Person,</h2>
+            <div id="typingText" class="text-gray-700 font-medium min-h-[150px]"></div>
+            <p id="letterSign" class="text-right font-bold mt-8 text-blue-500 opacity-0 transition-opacity">— Your Boy 💙</p>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // --- DATA ---
+        const playlist = [
+            { title: "Celengan Rindu", artist: "Fiersa Besari", src: "./songs/Fiersa besari - Celengan rindu.mp3" },
+            { title: "LDR", artist: "Raisa", src: "./songs/Raisa - LDR.mp3" },
+            { title: "Dekat di Hati", artist: "RAN", src: "./songs/RAN - Dekat Di Hati.mp3" },
+            { title: "Remaja", artist: "HIVI!", src: "./songs/HIVI - Remaja.mp3" },
+            { title: "Nina", artist: ".Feast", src: "./songs/Feast - Nina.mp3" }
+        ];
+
+        const originalReasons = [
+            "Karena sasa selalu sabar dengerin keluh kesah aku walaupun sasa sendiri lagi capek. ❤️",
+            "Karena ketawa sasa itu suara paling favorit aku di dunia ini. ✨",
+            "Karena sasa satu-satunya orang yang paling ngertiin aku, bahkan pas aku lagi gak ngomong apa-apa. 🥺",
+            "Karena sasa tetap milih aku, meskipun jarak kita jauh. ✈️",
+            "Karena sasa selalu bikin aku jadi versi terbaik dari diri aku sendiri setiap harinya. 🌟",
+            "Karena kamu selalu bisa bikin aku tersenyum, bahkan saat sasa gak ngelakuin apa-apa tapi sasa tetep lucu buat aku. 😹",
+            "Karena di mata aku, nggak ada yang lebih cantik selain kamu sa. 💖",
+            "Karena sasa adalah rumah, tempat aku pulang meskipun kita lagi jauh. 🏠"
+        ];
+
+        let availableReasons = [...originalReasons];
+        let currentSongIndex = 0;
+        const audio = document.getElementById('mainAudio');
+        const disk = document.getElementById('musicDisk');
+        const musicPanel = document.getElementById('musicPanel');
+        let charIdx = 0;
+        let typingTimer = null;
+
+        // --- LOGIN LOGIC WITH LOADING SCREEN ---
+        function checkLogin() {
+            const user = document.getElementById('userInput').value.toLowerCase();
+            const pass = document.getElementById('passInput').value;
+            const error = document.getElementById('errorMsg');
+            const errors = [
+                "Eitss salah, masa lupa nama panggilan kita? 😹",
+                "Eits, passwordnya salah. Inget tanggal jadian bro! 🎂",
+                "Masa beneran lupa sih? Aku ngambek nih awokawok! 😤"
+            ];
+
+            if (user === "yansa" && pass === "23102022") {
+                // Sembunyikan Login, Tampilkan Loading
+                document.getElementById('loginPage').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('loginPage').style.display = 'none';
+                    const loader = document.getElementById('loadingScreen');
+                    loader.style.display = 'flex';
+                    
+                    // Trigger load data berat di background
+                    fetchWeather();
+                    playSong(0);
+
+                    // Beri waktu 2 detik biar loading screen berasa dan asset ke load
+                    setTimeout(() => {
+                        loader.style.opacity = '0';
+                        setTimeout(() => {
+                            loader.style.display = 'none';
+                            document.body.style.overflow = 'auto';
+                            document.getElementById('mainContent').style.opacity = '1';
+                        }, 1000);
+                    }, 2000);
+
+                }, 1000);
+            } else {
+                error.innerText = errors[Math.floor(Math.random() * errors.length)];
+            }
+        }
+
+        // --- REASONS LOGIC (UPDATED: NO REPEAT UNTIL ALL SHOWN) ---
+        function showNewReason() {
+            const reasonEl = document.getElementById('reasonText');
+            
+            // Reset array kalau sudah habis biar bisa looping lagi
+            if (availableReasons.length === 0) {
+                availableReasons = [...originalReasons];
+            }
+
+            // Ambil index random dari sisa yang ada
+            const randomIndex = Math.floor(Math.random() * availableReasons.length);
+            const selectedReason = availableReasons.splice(randomIndex, 1)[0];
+
+            reasonEl.classList.remove('reason-fade');
+            void reasonEl.offsetWidth; 
+            
+            reasonEl.innerText = selectedReason;
+            reasonEl.classList.add('reason-fade');
+            
+            // Efek visual ringan (tidak menambah counter hug)
+            spawnHearts(3); 
+        }
+
+        // --- MUSIC PLAYER ---
+        function toggleMusicPanel(e) { e.stopPropagation(); musicPanel.classList.toggle('active'); }
+        window.onclick = () => musicPanel.classList.remove('active');
+        musicPanel.onclick = (e) => e.stopPropagation();
+
+        function renderPlaylist() {
+            const container = document.getElementById('playlistContainer');
+            container.innerHTML = '';
+            playlist.forEach((song, index) => {
+                const item = document.createElement('div');
+                item.className = `p-2 rounded-lg cursor-pointer text-[11px] flex justify-between ${index === currentSongIndex ? 'bg-blue-50 text-blue-600 font-bold' : 'text-gray-500'}`;
+                item.onclick = () => playSong(index);
+                item.innerHTML = `<span>${index+1}. ${song.title}</span> ${index === currentSongIndex ? '<span>♫</span>' : ''}`;
+                container.appendChild(item);
+            });
+        }
+
+        function playSong(index) {
+            currentSongIndex = index;
+            audio.src = playlist[index].src;
+            audio.play().catch(e => console.log("User must interact first"));
+            updateUI();
+        }
+
+        function togglePlayPause() {
+            if (audio.paused) audio.play(); else audio.pause();
+            updateUI();
+        }
+
+        function nextSong() { currentSongIndex = (currentSongIndex + 1) % playlist.length; playSong(currentSongIndex); }
+        function prevSong() { currentSongIndex = (currentSongIndex - 1 + playlist.length) % playlist.length; playSong(currentSongIndex); }
+
+        function updateUI() {
+            document.getElementById('currentTitle').innerText = playlist[currentSongIndex].title;
+            document.getElementById('currentArtist').innerText = playlist[currentSongIndex].artist;
+            const btn = document.getElementById('playBtn');
+            const status = document.getElementById('playPauseStatus');
+            if (audio.paused) {
+                btn.innerText = "▶"; disk.classList.remove('rotating');
+                status.innerText = "Paused"; status.classList.replace('bg-blue-500', 'bg-gray-400');
+            } else {
+                btn.innerText = "⏸"; disk.classList.add('rotating');
+                status.innerText = "Playing"; status.classList.replace('bg-gray-400', 'bg-blue-500');
+            }
+            renderPlaylist();
+        }
+
+        // --- PHOTO ZOOM ---
+        function zoomImg(el, cap) {
+            document.getElementById('zoomedImg').src = el.querySelector('img').src;
+            document.getElementById('imgCaption').innerText = cap;
+            document.getElementById('imgModal').style.display = 'flex';
+        }
+        function closeZoom() { document.getElementById('imgModal').style.display = 'none'; }
+
+        // --- LETTER LOGIC ---
+        const letterBody = "Happy Mesiversary Sayang ❤️, makasih ya udah sabar baca sampai sini...\n\nDi tahun 2026 ini, aku cuma mau bilang kalau aku bersyukur banget punya kamu. Meskipun kita kepisah 800km lebih antara Jakarta dan Batam, tapi rasa sayang aku gak pernah berkurang satu kilometer pun.\n\nMakasih udah sabar sama jarak, sabar sama sibuknya aku, dan sabar sama kangen yang kadang nyiksa diantara kita. Kamu hadiah terindah yang pernah aku miliki.\n\nI love you even more, forever and always sayang.";
+
+        function openLetter() {
+            document.getElementById('letterModal').style.display = 'flex';
+            if (charIdx >= letterBody.length) return; 
+            if (!typingTimer) {
+                typeEffect();
+            }
+        }
+
+        function typeEffect() {
+            const target = document.getElementById('typingText');
+            if (charIdx < letterBody.length) {
+                target.innerHTML += letterBody.charAt(charIdx) === "\n" ? "<br>" : letterBody.charAt(charIdx);
+                charIdx++;
+                typingTimer = setTimeout(typeEffect, 50);
+            } else {
+                document.getElementById('letterSign').style.opacity = "1";
+                typingTimer = null; 
+            }
+        }
+
+        function closeLetter() {
+            document.getElementById('letterModal').style.display = 'none';
+            if (typingTimer) {
+                clearTimeout(typingTimer);
+                typingTimer = null; 
+            }
+        }
+
+        // --- MAP & DISTANCE ---
+        const jakarta = [-6.2088, 106.8456], batam = [1.1285, 104.0304];
+        const map = L.map('map', {zoomControl: false, attributionControl: false}).setView([-2.5, 105.5], 5);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        const iconStyle = L.divIcon({className:'c', html:"<div style='background:#007AFF;width:12px;height:12px;border-radius:50%;border:3px solid white;'></div>"});
+        L.marker(jakarta, {icon:iconStyle}).addTo(map); L.marker(batam, {icon:iconStyle}).addTo(map);
+        L.polyline([jakarta, batam], {color:'#007AFF', weight:2, dashArray:'5,10', opacity:0.5}).addTo(map);
+
+        function getDist(lat1,lon1,lat2,lon2){
+            const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
+            const a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+            return Math.round(R*(2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))));
+        }
+        document.getElementById('distanceText').innerText = getDist(jakarta[0],jakarta[1],batam[0],batam[1]) + " KM";
+
+        // --- WEATHER LOGIC ---
+        async function fetchWeather() {
+            try {
+                const jktRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=-6.21&longitude=106.85&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&timezone=Asia%2FJakarta&forecast_days=1`);
+                const btmRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=1.13&longitude=104.03&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&timezone=Asia%2FJakarta&forecast_days=1`);
+                
+                const jktData = await jktRes.json();
+                const btmData = await btmRes.json();
+
+                updateWeatherUI('jkt', jktData);
+                updateWeatherUI('btm', btmData);
+                compareWeather(jktData.current.weather_code, btmData.current.weather_code);
+            } catch (e) { console.error("Weather failed", e); }
+        }
+
+        const weatherMap = {
+            0: ["☀️", "Cerah"], 1: ["🌤️", "Cerah Berawan"], 2: ["⛅", "Berawan"], 3: ["☁️", "Mendung"],
+            45: ["🌫️", "Berkabut"], 48: ["🌫️", "Rime fog"], 51: ["🌦️", "Gerimis Tipis"],
+            61: ["🌧️", "Hujan Ringan"], 63: ["🌧️", "Hujan"], 65: ["⛈️", "Hujan Deras"],
+            80: ["🌦️", "Shower"], 95: ["⛈️", "Badai Petir"]
+        };
+
+        function updateWeatherUI(prefix, data) {
+            const current = data.current;
+            const [icon, desc] = weatherMap[current.weather_code] || ["✨", "Indah"];
+            const el = document.getElementById(prefix + 'Weather');
+            el.innerHTML = `<span class="text-4xl mb-2 block">${icon}</span>
+                            <p class="text-2xl font-bold">${Math.round(current.temperature_2m)}°C</p>
+                            <p class="text-xs text-gray-500 mt-1 uppercase">${desc}</p>`;
+            
+            const nextIdx = new Date().getHours() + 3;
+            if(data.hourly && data.hourly.temperature_2m[nextIdx]) {
+                const fTemp = Math.round(data.hourly.temperature_2m[nextIdx]);
+                const [fIcon, fDesc] = weatherMap[data.hourly.weather_code[nextIdx]] || ["✨", "Indah"];
+                document.getElementById(prefix + 'Forecast').innerHTML = `3 jam lagi: ${fIcon} ${fTemp}°C (${fDesc})`;
+            }
+        }
+
+        function compareWeather(jktCode, btmCode) {
+            const msgEl = document.getElementById('weatherMatchMsg');
+            if (jktCode === btmCode) {
+                msgEl.innerHTML = "<span class='is-matching'>✨ Langit kita lagi samaan loh! Saling jaga ya... ✨</span>";
+            } else {
+                const jktSky = weatherMap[jktCode]?.[1] || "Indah";
+                const btmSky = weatherMap[btmCode]?.[1] || "Indah";
+                msgEl.innerText = `Jakarta lagi ${jktSky}, sedangkan Batam lagi ${btmSky}. Beda langit tapi tetep satu hati! ❤️`;
+            }
+        }
+
+        // --- COUNTER ---
+        const start = new Date("October 23, 2022 00:00:00");
+        setInterval(() => {
+            const now = new Date(), diff = now - start;
+            let y = now.getFullYear()-start.getFullYear(), m = now.getMonth()-start.getMonth(), d = now.getDate()-start.getDate();
+            if(d<0){ m--; d+=new Date(now.getFullYear(),now.getMonth(),0).getDate(); }
+            if(m<0){ y--; m+=12; }
+            const hh=Math.floor((diff/(1000*60*60))%24), mm=Math.floor((diff/(1000*60))%60), ss=Math.floor((diff/1000)%60);
+            document.getElementById('countdown').innerHTML = `<div class="text-3xl font-bold text-gray-800">${y}y ${m}m ${d}d</div><div class="text-xl font-medium text-gray-400">${hh}h ${mm}m ${ss}s</div>`;
+        }, 1000);
+
+        // --- SEPARATED LOGICS FOR HUG & VISUALS ---
+        function sendHug() {
+            // Update counter khusus hug
+            let count = parseInt(document.getElementById('hugCount').innerText);
+            document.getElementById('hugCount').innerText = (count + 1) + " hugs sent today";
+            spawnHearts(15);
+        }
+
+        function spawnHearts(amount) {
+            for(let j=0; j<amount; j++) {
+                setTimeout(() => {
+                    const h = document.createElement('div'); h.className = 'heart'; 
+                    h.innerHTML = ['❤️','💖','✨'][Math.floor(Math.random()*3)];
+                    h.style.left = Math.random()*90+'vw'; 
+                    document.body.appendChild(h); 
+                    setTimeout(() => h.remove(), 4000);
+                }, j*100);
+            }
+        }
+
+        const h = new Date().getHours();
+        document.getElementById('greeting').innerText = h<12?"Good Morning, Baobei ☀️":h<17?"Happy Afternoon, My Sweetie Baobei ✨":"Good Night, My World Baobei 🌙";
+        document.getElementById('memory-flash').innerText = "Jakarta & Batam under the same sky.";
+        renderPlaylist();
+    </script>
+</body>
+</html>
